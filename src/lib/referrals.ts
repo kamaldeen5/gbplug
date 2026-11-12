@@ -1,7 +1,7 @@
 // Referral & Earn Engine for GB Plug
 // Manages referral codes, attribution, cumulative purchase progress,
 // and automated 1 GB reward delivery when a friend reaches 7 GB.
-import { buyFlexaBundle, buyDataBundle } from './datasika';
+import { buyDataBundle } from './datasika';
 
 const PAYSTACK_BASE_URL = 'https://api.paystack.co';
 const MASTER_REGISTRY_EMAIL = 'system_referrals@gbplug.com';
@@ -112,9 +112,9 @@ export function generateReferralCode(phone: string): string {
 /**
  * Retrieve master referral registry from Paystack (or memory cache if fresh).
  */
-export async function getMasterRegistry(): Promise<MasterRegistry> {
+export async function getMasterRegistry(forceFresh = false): Promise<MasterRegistry> {
   const now = Date.now();
-  if (g.__gbplug_master_registry__ && now - g.__gbplug_master_registry__.timestamp < 30000) {
+  if (!forceFresh && g.__gbplug_master_registry__ && now - g.__gbplug_master_registry__.timestamp < 30000) {
     return g.__gbplug_master_registry__.data;
   }
 
@@ -215,15 +215,15 @@ export async function saveMasterRegistry(registry: MasterRegistry): Promise<bool
 /**
  * Get or create a referrer profile by their phone number.
  */
-export async function getOrCreateReferrer(rawPhone: string): Promise<ReferrerProfile> {
+export async function getOrCreateReferrer(rawPhone: string, forceFresh = false): Promise<ReferrerProfile> {
   const phone = normalizeGhanaPhone(rawPhone);
   if (!phone || phone.length !== 10) {
     throw new Error('Valid 10-digit Ghana phone number required');
   }
 
-  // 1. Check local memory cache
+  // 1. Check local memory cache unless forceFresh is requested
   const cached = g.__gbplug_referrers_cache__?.get(phone);
-  if (cached && Date.now() - cached.timestamp < 30000) {
+  if (!forceFresh && cached && Date.now() - cached.timestamp < 30000) {
     return cached.data;
   }
 
@@ -419,7 +419,8 @@ export async function isEligibleNewCustomer(
         if (allowedSet.has(ref)) return false;
         const ord = orders[ref];
         const status = (ord?.status || '').toLowerCase();
-        return status !== 'fraud_blocked';
+        // Only count completed or delivered orders
+        return status === 'delivered' || status === 'processing' || status === 'success';
       });
 
       if (priorOrderKeys.length > 0) {
@@ -454,7 +455,7 @@ export async function attributeCustomerToReferrer(
     return { success: false, reason: 'Invalid customer phone' };
   }
 
-  const master = await getMasterRegistry();
+  const master = await getMasterRegistry(true);
 
   // If already attributed, attribution is locked (first referrer wins)
   if (master.attributions[cleanCustomer]) {
@@ -491,7 +492,7 @@ export async function attributeCustomerToReferrer(
 
 /**
  * Dispatches the 1 GB Reward to the referrer upon reaching the 7 GB threshold.
- * Uses MTN Flexa 1 GB or standard fallback.
+ * Uses standard non-expiry MTN 1 GB bundle (via standard DataSika buyDataBundle).
  */
 export async function dispatchReferralReward(
   referrerPhone: string,
@@ -500,25 +501,17 @@ export async function dispatchReferralReward(
   const cleanReferrer = normalizeGhanaPhone(referrerPhone);
   const idempotencyKey = `ref-reward-${cleanReferrer}-${referredCustomerPhone}-${Date.now()}`;
 
-  // 1 GB MTN Flexa product ID
-  const FLEXA_1GB_ID = 'e5825a25-f365-4926-b78e-8a5b7d2a1c40';
+  // Standard MTN 1 GB product ID
+  const STANDARD_MTN_1GB_ID = '17490299-29e5-4e73-bcae-85be8ed68972';
   // AirtelTigo 1 GB product ID
   const AT_1GB_ID = '8a62ede0-2bad-4ab3-9737-d4758d218bdc';
 
-  const mtnPrefixes = ['024', '054', '055', '059', '025', '053'];
   const atPrefixes = ['027', '057', '026', '056'];
   const prefix = cleanReferrer.slice(0, 3);
 
   try {
     let orderResult;
-    if (mtnPrefixes.includes(prefix)) {
-      console.log(`[Referrals] Dispatching 1 GB MTN Flexa reward to ${cleanReferrer}...`);
-      orderResult = await buyFlexaBundle({
-        productId: FLEXA_1GB_ID,
-        recipient: cleanReferrer,
-        idempotencyKey,
-      });
-    } else if (atPrefixes.includes(prefix)) {
+    if (atPrefixes.includes(prefix)) {
       console.log(`[Referrals] Dispatching 1 GB AirtelTigo reward to ${cleanReferrer}...`);
       orderResult = await buyDataBundle({
         productId: AT_1GB_ID,
@@ -526,10 +519,10 @@ export async function dispatchReferralReward(
         idempotencyKey,
       });
     } else {
-      // Telecel / Other fallback: Attempt standard bundle
-      console.log(`[Referrals] Dispatching 1 GB reward to ${cleanReferrer}...`);
+      // MTN & default: dispatch standard MTN 1 GB bundle
+      console.log(`[Referrals] Dispatching 1 GB Standard MTN reward to ${cleanReferrer}...`);
       orderResult = await buyDataBundle({
-        productId: FLEXA_1GB_ID,
+        productId: STANDARD_MTN_1GB_ID,
         recipient: cleanReferrer,
         idempotencyKey,
       });
@@ -565,14 +558,15 @@ export async function processReferralForOrder(params: {
     return { credited: false, reason: 'Invalid parameters' };
   }
 
-  // Idempotency: prevent double counting the same reference
+  // Idempotency: prevent double counting the same reference in-memory
   const dedupeKey = `${reference}-${cleanBuyer}`;
   if (g.__gbplug_processed_orders__?.has(dedupeKey)) {
     return { credited: false, reason: 'Order already processed for referral' };
   }
   g.__gbplug_processed_orders__?.add(dedupeKey);
 
-  const master = await getMasterRegistry();
+  // Always use fresh master registry
+  const master = await getMasterRegistry(true);
 
   // If customer is not yet attributed, attribute them now if code is passed
   if (!master.attributions[cleanBuyer] && referralCode) {
@@ -594,27 +588,12 @@ export async function processReferralForOrder(params: {
     return { credited: false, reason: 'Self-referral ignored' };
   }
 
-  const referrer = await getOrCreateReferrer(referrerPhone);
+  const referrer = await getOrCreateReferrer(referrerPhone, true);
   if (!referrer) {
     return { credited: false, reason: 'Referrer profile not found' };
   }
 
   let customerRecord = referrer.referredCustomers[cleanBuyer];
-  const existingPurchases = customerRecord?.purchases?.map((p) => p.reference) || [];
-
-  // Safety check: ensure attributed buyer has no outside prior orders predating referral
-  const eligibility = await isEligibleNewCustomer(cleanBuyer, reference, existingPurchases);
-  if (!eligibility.isEligible) {
-    console.warn(`[Referrals] Disqualifying existing customer ${cleanBuyer}: ${eligibility.reason}`);
-    delete master.attributions[cleanBuyer];
-    await saveMasterRegistry(master);
-    if (referrer.referredCustomers[cleanBuyer]) {
-      delete referrer.referredCustomers[cleanBuyer];
-      referrer.totalEligibleGb = Object.values(referrer.referredCustomers).reduce((acc, c) => acc + (c.cumulativeGb || 0), 0);
-      await saveReferrerProfile(referrer);
-    }
-    return { credited: false, reason: eligibility.reason };
-  }
 
   if (!customerRecord) {
     customerRecord = {
@@ -749,4 +728,135 @@ export async function getAllReferrersAdmin() {
     referrers: referrerList,
   };
 }
+
+/**
+ * Reconcile referral progress for all attributed customers against Paystack customer orders.
+ * Automatically credits any completed orders and triggers rewards if 7 GB reached.
+ */
+export async function reconcileAllReferrals(): Promise<{
+  reconciledBuyers: number;
+  newCredits: number;
+  rewardsDelivered: number;
+}> {
+  const master = await getMasterRegistry(true);
+  const secretKey = getPaystackSecret();
+
+  let reconciledBuyers = 0;
+  let newCredits = 0;
+  let rewardsDelivered = 0;
+
+  for (const [buyerPhone, attr] of Object.entries(master.attributions || {})) {
+    const referrerPhone = attr.referrerPhone;
+    if (!referrerPhone || referrerPhone === buyerPhone) continue;
+
+    try {
+      const referrer = await getOrCreateReferrer(referrerPhone, true);
+      let customerRecord = referrer.referredCustomers[buyerPhone];
+
+      if (!customerRecord) {
+        customerRecord = {
+          phone: buyerPhone,
+          maskedPhone: maskPhoneNumber(buyerPhone),
+          cumulativeGb: 0,
+          targetGb: TARGET_GB_THRESHOLD,
+          status: 'in_progress',
+          purchases: [],
+        };
+      }
+
+      // Fetch buyer's customer orders in Paystack
+      const customerEmail = `${buyerPhone}@gbplug.com`;
+      const res = await fetch(`${PAYSTACK_BASE_URL}/customer/${encodeURIComponent(customerEmail)}`, {
+        headers: { Authorization: `Bearer ${secretKey}` },
+        cache: 'no-store',
+      });
+
+      if (!res.ok) continue;
+
+      const data = await res.json();
+      const orders: Record<string, any> = data.data?.metadata?.orders || {};
+      const existingRefs = new Set((customerRecord.purchases || []).map((p) => p.reference));
+
+      let buyerUpdated = false;
+
+      for (const [ref, orderInfo] of Object.entries(orders)) {
+        if (existingRefs.has(ref)) continue;
+
+        const st = (orderInfo?.status || '').toLowerCase();
+        // Count delivered, success, or confirmed orders
+        if (st !== 'delivered' && st !== 'success' && st !== 'completed') continue;
+
+        let bundleGb = 1;
+
+        // Try to fetch transaction to get precise bundleGb and paidAt
+        try {
+          const txRes = await fetch(`${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(ref)}`, {
+            headers: { Authorization: `Bearer ${secretKey}` },
+            cache: 'no-store',
+          });
+          if (txRes.ok) {
+            const txData = await txRes.json();
+            const bName = txData.data?.metadata?.bundle_name || '';
+            const match = bName.match(/(\d+(?:\.\d+)?)\s*GB/i);
+            if (match) {
+              bundleGb = parseFloat(match[1]);
+            } else {
+              const amount = (Number(txData.data?.amount) || 0) / 100;
+              if (amount >= 190) bundleGb = 50;
+              else if (amount >= 150) bundleGb = 40;
+              else if (amount >= 115) bundleGb = 30;
+              else if (amount >= 90) bundleGb = 25;
+              else if (amount >= 75) bundleGb = 20;
+              else if (amount >= 55) bundleGb = 15;
+              else if (amount >= 38) bundleGb = 10;
+              else if (amount >= 30) bundleGb = 8;
+              else if (amount >= 22) bundleGb = 5;
+              else if (amount >= 8.5) bundleGb = 2;
+              else bundleGb = 1;
+            }
+          }
+        } catch {}
+
+        if (customerRecord.status !== 'reward_delivered') {
+          customerRecord.purchases.push({
+            orderId: orderInfo.orderId || ref,
+            reference: ref,
+            bundleGb,
+            timestamp: orderInfo.updatedAt || new Date().toISOString(),
+          });
+          customerRecord.cumulativeGb = Math.round((customerRecord.cumulativeGb + bundleGb) * 100) / 100;
+          referrer.totalEligibleGb = Math.round(((referrer.totalEligibleGb || 0) + bundleGb) * 100) / 100;
+          existingRefs.add(ref);
+          newCredits++;
+          buyerUpdated = true;
+
+          // Check if reached 7 GB
+          if (customerRecord.cumulativeGb >= TARGET_GB_THRESHOLD) {
+            customerRecord.status = 'reward_delivered';
+            const rewardResult = await dispatchReferralReward(referrerPhone, buyerPhone);
+            if (rewardResult.success && rewardResult.orderId) {
+              customerRecord.rewardOrderId = rewardResult.orderId;
+              customerRecord.rewardDeliveredAt = new Date().toISOString();
+              referrer.rewardsEarned = (referrer.rewardsEarned || 0) + 1;
+              rewardsDelivered++;
+            } else {
+              customerRecord.rewardFailureReason = rewardResult.error || 'Failed to dispatch free bundle';
+            }
+          }
+        }
+      }
+
+      if (buyerUpdated) {
+        referrer.referredCustomers[buyerPhone] = customerRecord;
+        await saveReferrerProfile(referrer);
+        reconciledBuyers++;
+      }
+    } catch (err) {
+      console.error(`[Referral Reconciliation] Error for buyer ${buyerPhone}:`, err);
+    }
+  }
+
+  return { reconciledBuyers, newCredits, rewardsDelivered };
+}
+
 

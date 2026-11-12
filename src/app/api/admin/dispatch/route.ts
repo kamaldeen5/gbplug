@@ -66,6 +66,16 @@ export async function POST(req: NextRequest) {
           failureReason: null,
         }).catch((err) => console.error('[Admin Dispatch] Error updating customer metadata:', err));
       }
+
+      // Ensure manual dispatches are reliably credited to referrer if recipient was referred
+      import('@/lib/referrals').then(({ processReferralForOrder }) => {
+        processReferralForOrder({
+          buyerPhone: cleanRecipient,
+          bundleGb: targetGb,
+          orderId: result.order_id,
+          reference: reference || `manual-${result.order_id}`,
+        }).catch((err) => console.error('[Admin Dispatch] Error crediting referral:', err));
+      }).catch(() => {});
     }
 
     return NextResponse.json({

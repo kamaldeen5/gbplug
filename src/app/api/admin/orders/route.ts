@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
         const metadata = tx.metadata || {};
         const recipient = (metadata.recipient_phone || tx.customer?.phone || '').replace(/\D/g, '');
         const bundleName = metadata.bundle_name || `${(Number(tx.amount) / 100).toFixed(2)} GHS`;
-        const serviceType = metadata.service_type || 'mtn_flexa';
+        const serviceType = metadata.service_type || 'data_bundles';
         const paidAt = tx.paid_at || tx.paidAt || tx.created_at;
         const amountPaid = (Number(tx.amount) || 0) / 100;
         const customerCode = tx.customer?.customer_code;

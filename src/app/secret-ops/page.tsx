@@ -108,6 +108,7 @@ export default function SecretOpsPage() {
   const [referralStats, setReferralStats] = useState<ReferralStats | null>(null);
   const [referrers, setReferrers] = useState<ReferrerAdminRecord[]>([]);
   const [referralLoading, setReferralLoading] = useState<boolean>(false);
+  const [isReconciling, setIsReconciling] = useState<boolean>(false);
   const [expandedReferrerPhone, setExpandedReferrerPhone] = useState<string | null>(null);
   const [expandedCustomerPhone, setExpandedCustomerPhone] = useState<string | null>(null);
   const [referralSearch, setReferralSearch] = useState<string>('');
@@ -273,6 +274,35 @@ export default function SecretOpsPage() {
   const handleLogout = () => {
     localStorage.removeItem('gbplug_admin_token');
     setIsAuthenticated(false);
+  };
+
+  const handleReconcileReferrals = async () => {
+    const activeToken = localStorage.getItem('gbplug_admin_token');
+    if (!activeToken || isReconciling) return;
+    setIsReconciling(true);
+    setDispatchSuccessMsg(null);
+    setDispatchErrorMsg(null);
+    try {
+      const res = await fetch('/api/admin/referrals', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.stats) setReferralStats(data.stats);
+        if (data.referrers) setReferrers(data.referrers);
+        const rec = data.reconciliation;
+        setDispatchSuccessMsg(
+          `Reconciliation complete: ${rec?.reconciledBuyers ?? 0} buyer(s) updated, ${rec?.newCredits ?? 0} purchase(s) credited, ${rec?.rewardsDelivered ?? 0} reward(s) dispatched!`
+        );
+      } else {
+        setDispatchErrorMsg(data.error || 'Failed to reconcile referrals');
+      }
+    } catch (err: any) {
+      setDispatchErrorMsg('Reconciliation network error: ' + err.message);
+    } finally {
+      setIsReconciling(false);
+    }
   };
 
   const handleCopy = (text: string) => {
@@ -859,7 +889,7 @@ export default function SecretOpsPage() {
 
                         {/* Failure / Refund Info */}
                         <div className="bg-[#121E31] rounded-xl p-2.5 mb-3.5 text-xs text-amber-200/90 border border-amber-500/20">
-                          <span className="font-bold">⚠️ Non-Flexa / Refunded:</span> {order.failureReason || 'Number not registered for Flexa. Refunded to DataSika balance.'}
+                          <span className="font-bold">⚠️ Action Required / Refunded:</span> {order.failureReason || 'Wholesale order flagged or refunded to DataSika balance.'}
                         </div>
 
                         {/* Action Buttons Row */}
@@ -1136,8 +1166,19 @@ export default function SecretOpsPage() {
                   </button>
                 )}
               </div>
-              <div className="text-xs text-slate-400 font-medium shrink-0 self-center sm:self-auto">
-                Showing <span className="font-bold text-white">{filteredReferrers.length}</span> of {referrers.length} referrers
+              <div className="flex items-center gap-3 shrink-0 self-center sm:self-auto">
+                <span className="text-xs text-slate-400 font-medium">
+                  Showing <span className="font-bold text-white">{filteredReferrers.length}</span> of {referrers.length} referrers
+                </span>
+                <button
+                  onClick={handleReconcileReferrals}
+                  disabled={isReconciling}
+                  className="h-10 px-3 bg-[#101F33] hover:bg-[#162A45] active:bg-[#1A3152] border border-[#1E3456] text-xs font-bold text-slate-200 hover:text-white rounded-xl flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                  title="Reconcile and sync past purchases against customer transactions"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#00C853] ${isReconciling ? 'animate-spin' : ''}`} />
+                  <span>{isReconciling ? 'Reconciling...' : 'Sync & Reconcile'}</span>
+                </button>
               </div>
             </div>
 

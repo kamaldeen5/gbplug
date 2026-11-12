@@ -136,49 +136,14 @@ export async function buyFlexaBundle({
   recipient,
   idempotencyKey,
 }: BuyFlexaParams): Promise<BuyDataResponse> {
-  const apiKey = getApiKey();
-  const cleanRecipient = recipient.replace(/\D/g, '');
-
-  if (cleanRecipient.length !== 10 || !cleanRecipient.startsWith('0')) {
-    throw new Error('Invalid recipient number. Must be a 10-digit Ghana number starting with 0.');
-  }
-
-  const key = idempotencyKey || `flexa-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
-
-  const res = await fetch(`${DATASIKA_BASE_URL}/api-buy-flexa`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Idempotency-Key': key,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      product_id: productId,
-      recipient: cleanRecipient,
-    }),
+  console.log(`[DataSika] buyFlexaBundle intercepted: routing to standard normal MTN for ${recipient} (Product: ${productId})`);
+  const { FLEXA_TO_STANDARD_MTN_MAP } = await import('@/data/bundles');
+  const targetProductId = FLEXA_TO_STANDARD_MTN_MAP[productId] || productId;
+  return buyDataBundle({
+    productId: targetProductId,
+    recipient,
+    idempotencyKey,
   });
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    const errorMsg = data.message || data.error || `Flexa purchase failed (${res.status})`;
-    const errorCode = (data.error || '').toLowerCase();
-
-    // If the number is unsupported on MTN Flexa (HTTP 403 or flexa_number_unsupported)
-    if (res.status === 403 || errorCode.includes('flexa_number_unsupported') || errorCode.includes('unsupported')) {
-      console.warn(`[DataSika] Non-Flexa recipient detected (${cleanRecipient}): flexa_number_unsupported`);
-      return {
-        order_id: data.order_id || data.req_id || data.id || `FLX-UNSUPPORTED-${Date.now()}`,
-        status: 'refunded',
-        failure_reason: 'Number is not registered for MTN Flexa (flexa_number_unsupported)',
-        recipient: cleanRecipient,
-      } as any;
-    }
-
-    throw new Error(errorMsg);
-  }
-
-  return data;
 }
 
 /**

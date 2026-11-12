@@ -79,7 +79,7 @@ export default function TermsPage() {
               GB Plug operates an automated electronic top-up platform that enables consumers in Ghana to purchase internet data bundles for supported mobile telecommunications networks, including:
             </p>
             <ul className="list-disc list-inside text-sm space-y-1 pl-2">
-              <li><strong>MTN Ghana</strong> (including MTN Flexa and standard retail packages)</li>
+              <li><strong>MTN Ghana</strong> (including standard high-speed non-expiry retail packages)</li>
               <li><strong>Telecel Ghana</strong> (formerly Vodafone Ghana)</li>
               <li><strong>AirtelTigo Ghana (AT)</strong></li>
             </ul>
@@ -125,7 +125,7 @@ export default function TermsPage() {
               Upon successful payment authorization, our automated dispatch engines initiate delivery immediately. Under normal operating conditions:
             </p>
             <ul className="list-disc list-inside text-sm space-y-1 pl-2">
-              <li>MTN Flexa and standard bundles typically deliver within <strong>1 to 5 minutes</strong>.</li>
+              <li>MTN and standard bundles typically deliver within <strong>1 to 5 minutes</strong>.</li>
               <li>Telecel and AirtelTigo bundles deliver within <strong>1 to 10 minutes</strong>.</li>
             </ul>
             <p className="text-sm">
