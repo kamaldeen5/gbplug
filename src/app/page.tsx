@@ -80,12 +80,11 @@ export default function Home() {
         <div
           role="status"
           aria-live="polite"
-          className="flex items-start sm:items-center gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/[0.07] px-3.5 py-3 sm:px-4 sm:py-3 text-amber-100/90"
+          className={`border-y py-2.5 sm:py-3 ${isDark ? 'border-white/10' : 'border-slate-200'}`}
         >
-          <span className="mt-1.5 sm:mt-0 h-2 w-2 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
-          <p className="text-xs sm:text-[13px] leading-relaxed tracking-tight">
-            <span className="font-bold text-amber-300">MTN data is temporarily unavailable.</span>{' '}
-            We’re working to restore it soon and make data delivery faster. Thanks for your patience.
+          <p className={`text-[11px] sm:text-xs leading-relaxed tracking-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+            <span className={`font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>MTN update:</span>{' '}
+            MTN data is temporarily unavailable while we work on improving delivery speed. We’ll have it back as soon as possible. Thank you for bearing with us.
           </p>
         </div>
       </div>
