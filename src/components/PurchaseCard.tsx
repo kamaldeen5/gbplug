@@ -72,9 +72,40 @@ export function PurchaseCard({
 
   const currentBundles = NETWORK_BUNDLES[selectedNetwork.id] || [];
 
-  const handleQuickContact = () => {
-    const prefix = selectedNetwork.phonePrefixes[0] || '024';
-    setPhoneNumber(`${prefix} 123 4567`);
+  const handleQuickContact = async () => {
+    type ContactPickerNavigator = Navigator & {
+      contacts?: {
+        select: (
+          properties: string[],
+          options?: { multiple?: boolean }
+        ) => Promise<Array<{ tel?: string[] }>>;
+      };
+    };
+
+    const contactNavigator = navigator as ContactPickerNavigator;
+
+    if (!window.isSecureContext || !contactNavigator.contacts?.select) {
+      window.alert('Contact selection is not supported by this browser. Please enter the phone number manually or try a supported mobile browser.');
+      return;
+    }
+
+    try {
+      const contacts = await contactNavigator.contacts.select(['tel'], {
+        multiple: false,
+      });
+      const phone = contacts[0]?.tel?.find((number) => number.trim());
+
+      if (phone) {
+        handlePhoneChange({
+          target: { value: phone },
+        } as React.ChangeEvent<HTMLInputElement>);
+      }
+    } catch (error) {
+      // The user may close the contact picker without selecting anyone.
+      if (error instanceof Error && error.name !== 'AbortError') {
+        console.error('Unable to open device contacts:', error);
+      }
+    }
   };
 
   return (
@@ -277,7 +308,7 @@ export function PurchaseCard({
           <button
             type="button"
             onClick={handleQuickContact}
-            title="Autofill sample contact"
+            title="Choose from device contacts" aria-label="Choose a phone number from device contacts"
             className={`absolute right-3 md:right-4 top-1/2 -translate-y-1/2 p-2 rounded-xl transition-colors active:scale-95 ${
               isDark
                 ? 'text-[#64748B] hover:text-white hover:bg-white/5'
