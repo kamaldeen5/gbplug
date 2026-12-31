@@ -84,7 +84,7 @@ export default function Home() {
         >
           <p className={`text-[11px] sm:text-xs leading-relaxed tracking-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
             <span className={`font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>MTN update:</span>{' '}
-            MTN data is temporarily unavailable while we work on improving delivery speed. We’ll have it back as soon as possible. Thank you for bearing with us.
+            New MTN orders will be processed starting 1 January 2027. All other services remain fully functional. Thank you for your patience.
           </p>
         </div>
       </div>
