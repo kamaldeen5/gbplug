@@ -75,6 +75,21 @@ export default function Home() {
         onToggleTheme={handleToggleTheme}
       />
 
+      {/* MTN service notice */}
+      <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-start sm:items-center gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/[0.07] px-3.5 py-3 sm:px-4 sm:py-3 text-amber-100/90"
+        >
+          <span className="mt-1.5 sm:mt-0 h-2 w-2 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
+          <p className="text-xs sm:text-[13px] leading-relaxed tracking-tight">
+            <span className="font-bold text-amber-300">MTN data is temporarily unavailable.</span>{' '}
+            We’re working to restore it soon and make data delivery faster. Thanks for your patience.
+          </p>
+        </div>
+      </div>
+
       {/* Main Content Area: Responsive 1-col on mobile, 2-col on Fold/Tablet/PC */}
       <main className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 md:px-8 py-2 sm:py-6 md:py-8 flex-1 flex flex-col justify-center">
         {/* Error notification */}
